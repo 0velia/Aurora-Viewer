@@ -318,7 +318,10 @@ pub fn environment_applies_locally(item: &InvItem) -> bool {
     item.asset_type == 56 && !item.asset_id.is_nil()
 }
 
-/// The Export permission bit (PERM_EXPORT, an OpenSim extension).
+/// The Export permission bit (PERM_EXPORT, an OpenSim extension). Kept for
+/// the inventory tests and for re-enabling a stricter export rule; the
+/// permissive export of build/export/rights.rs no longer reads it.
+#[allow(dead_code)]
 pub const EXPORT: u32 = aurora_net::build::perm::EXPORT;
 
 /// Where an object export is asked: the grid decides which rule applies
@@ -340,7 +343,9 @@ pub enum ExportGrid {
 /// creator may; on an OpenSim region with export, the item's Export bit.
 /// The Legacy Viewer reads the item's owner mask there; [`agent_mask`] is
 /// the same for the agent's own items and stricter for the others (their
-/// everyone mask), such as the Library's.
+/// everyone mask), such as the Library's. Kept for its tests; the permissive
+/// export of build/export/rights.rs no longer calls it.
+#[allow(dead_code)]
 pub fn asset_export_allowed(item: &InvItem, agent: Uuid, grid: ExportGrid) -> bool {
     match grid {
         ExportGrid::OpenSim { export_supported: true } => agent_mask(item, agent) & EXPORT != 0,
