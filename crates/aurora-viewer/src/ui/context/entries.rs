@@ -1052,6 +1052,11 @@ fn save_as_submenu(ui: &mut Builder, id: Uuid) {
             CtxAction::SaveAs(id, Format::Collada),
         );
         ui.item("box", aurora_i18n::tr!("ui-context-save-obj"), CtxAction::SaveAs(id, Format::Obj));
+        ui.item(
+            "palette",
+            aurora_i18n::tr!("ui-context-export-materials"),
+            CtxAction::ExportMaterials(id),
+        );
     });
 }
 

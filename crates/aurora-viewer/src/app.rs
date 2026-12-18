@@ -237,6 +237,7 @@ mod avatar_render_settings;
 mod bridge;
 mod busy_pause;
 mod gaming_mode;
+mod material_export;
 mod movelock;
 mod object_export;
 mod particle_editor;
@@ -925,6 +926,9 @@ pub struct App {
     /// Build › Edit particles (ParticleEditor).
     object_export: crate::build::ui::export::ExportWindow,
     object_export_job: object_export::Job,
+    /// Object › Save as › Export materials (the staged glTF export,
+    /// app/material_export.rs).
+    material_export_job: material_export::Job,
     particle_editor: crate::build::ui::particles::ParticleEditor,
     particle_inject: particle_editor::Inject,
     portal_drop: Option<portals::landmark::Pending>,
@@ -2754,6 +2758,7 @@ impl App {
             portal_ui: Default::default(),
             object_export: Default::default(),
             object_export_job: Default::default(),
+            material_export_job: Default::default(),
             particle_editor: Default::default(),
             particle_inject: Default::default(),
             portal_drop: None,
@@ -4387,6 +4392,7 @@ impl App {
         self.portal_ui = Default::default();
         self.object_export = Default::default();
         self.object_export_job = Default::default();
+        self.material_export_job = Default::default();
         self.particle_editor = Default::default();
         self.particle_inject = Default::default();
         self.portal_drop = None;
@@ -9650,6 +9656,7 @@ impl App {
         self.world_click_demo_steps();
         self.object_menu_demo_steps();
         self.object_export_demo_steps();
+        self.material_export_demo_steps();
         self.release_keys_demo_steps();
         if self.frame_count == 400
             && let Ok(mode) = std::env::var("AURORA_DEMO_BEACONS")
@@ -24163,6 +24170,7 @@ impl App {
                 self.report_abuse_ui(&ctx, &p);
                 self.particle_editor_window(&ctx, &p);
                 self.object_export_window(&ctx, &p);
+                self.material_export_step(&ctx);
                 ui::avatar_marks::show(&ctx, &p, &mut self.world, &mut self.avatar_mark_ui);
                 if let Some(mark) = &self.avatar_mark_ui {
                     self.avatar_mark_last = Some(mark.rgb());

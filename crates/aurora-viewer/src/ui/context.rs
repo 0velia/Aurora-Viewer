@@ -428,6 +428,9 @@ pub enum CtxAction {
     /// Save as › Collada / OBJ (Object.ExportCollada) of the prim's
     /// selection.
     SaveAs(Uuid, crate::build::export::Format),
+    /// Save as › Export materials: the object's PBR materials as one glTF
+    /// file, with no creator or owner rule (app/material_export.rs).
+    ExportMaterials(Uuid),
     Pathfinding {
         id: Uuid,
         characters: bool,

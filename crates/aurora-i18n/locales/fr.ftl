@@ -3876,6 +3876,7 @@ build-shapes-cone = Cône
 demo-disabled-no-click = DISABLED : aucun clic
 demo-object-menu-bell = Cloche
 demo-object-export-lamp = Lampe de jardin
+demo-material-export-cube = Cube peint
 demo-object-menu-crate = Caisse
 demo-object-menu-touch-text = Sonner la cloche
 demo-object-menu-sit-text = S'allonger
@@ -11352,6 +11353,7 @@ ui-context-sit-stand = S'asseoir / Se lever
 ui-context-save-backup = Sauvegarde
 ui-context-save-collada = Collada
 ui-context-save-obj = OBJ
+ui-context-export-materials = Exporter les matériaux
 ui-context-remove-from-display-exceptions = Retirer des exceptions d'affichage
 
 script-color-hint = Couleur possible : cliquer pour ouvrir le nuancier.
@@ -16315,6 +16317,16 @@ object-export-textures-missing = { $count ->
     [one] { $count } texture n'a pas pu être enregistrée.
    *[other] { $count } textures n'ont pas pu être enregistrées.
     }
+material-export-title = Exporter les matériaux
+material-export-gltf = Exporter les matériaux en glTF
+material-export-gltf-files = Fichier glTF
+material-export-success = { $count } matériaux exportés vers { $file }.
+material-export-failure = L'exportation des matériaux de { $object } vers { $file } a échoué.
+material-export-textures-missing = { $count ->
+    [one] { $count } texture n'a pas pu être enregistrée.
+   *[other] { $count } textures n'ont pas pu être enregistrées.
+    }
+material-export-none = Aucune face de { $object } n'utilise de matériau PBR.
 particle-editor-title = Éditeur de particules
 particle-editor-menu-tip = Sélectionnez un objet qui vous appartient pour régler ses particules.
 particle-editor-script-name = Nouveau script de particules

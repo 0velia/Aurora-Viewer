@@ -279,6 +279,9 @@ pub mod market;
 /// A Mask of cutoff 255 over an alpha just under opaque (AURORA_DEMO_MASK_255).
 #[path = "demo_mask_255.rs"]
 pub mod mask_255;
+/// The painted cube of the material export scenario (AURORA_DEMO_MATERIAL_EXPORT).
+#[path = "demo_material_export.rs"]
+pub mod material_export;
 /// The plaza's mirror, and blended faces in front of it
 /// (AURORA_DEMO_MIRROR).
 #[path = "demo_mirror.rs"]

@@ -32,14 +32,17 @@
 //! - `model.rs`: the faces gathered per prim, with materials and options.
 //! - `collada.rs`, `obj.rs`: the file formats.
 //! - `textures.rs`: the texture files beside the model.
+//! - `pbr.rs`: the object's PBR materials as one glTF document, with no
+//!   creator/owner rule (see its header).
 //!
 //! The window is `build/ui/export.rs`, the steps on the app's side
-//! `app/object_export.rs`.
+//! `app/object_export.rs` (geometry) and `app/material_export.rs` (PBR).
 
 pub mod collada;
 pub mod gather;
 pub mod model;
 pub mod obj;
+pub mod pbr;
 pub mod rights;
 pub mod textures;
 

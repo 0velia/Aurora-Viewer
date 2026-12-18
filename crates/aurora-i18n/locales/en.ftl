@@ -3870,6 +3870,7 @@ build-shapes-cone = Cone
 demo-disabled-no-click = DISABLED: no click
 demo-object-menu-bell = Bell
 demo-object-export-lamp = Garden lamp
+demo-material-export-cube = Painted cube
 demo-object-menu-crate = Crate
 demo-object-menu-touch-text = Ring bell
 demo-object-menu-sit-text = Lie down
@@ -11347,6 +11348,7 @@ ui-context-sit-stand = Sit / stand
 ui-context-save-backup = Backup
 ui-context-save-collada = Collada
 ui-context-save-obj = OBJ
+ui-context-export-materials = Export materials
 ui-context-remove-from-display-exceptions = Remove from display exceptions
 
 script-color-hint = Possible color: click to open the color picker.
@@ -16298,6 +16300,16 @@ object-export-textures-missing = { $count ->
     [one] { $count } texture could not be saved.
    *[other] { $count } textures could not be saved.
     }
+material-export-title = Export materials
+material-export-gltf = Export materials as glTF
+material-export-gltf-files = glTF file
+material-export-success = { $count } materials exported to { $file }.
+material-export-failure = Could not export the materials of { $object } to { $file }.
+material-export-textures-missing = { $count ->
+    [one] { $count } texture could not be saved.
+   *[other] { $count } textures could not be saved.
+    }
+material-export-none = None of { $object }'s faces use a PBR material.
 particle-editor-title = Particle editor
 particle-editor-menu-tip = Select an object you own to tune its particles.
 particle-editor-script-name = New Particle Script

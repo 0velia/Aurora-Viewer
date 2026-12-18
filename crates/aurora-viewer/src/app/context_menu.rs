@@ -733,6 +733,7 @@ impl App {
             CtxAction::ObjectProfile(id) => self.open_object_profile(id),
             CtxAction::FindInInventory(id) => self.show_rezzed_in_inventory(id),
             CtxAction::SaveAs(id, format) => self.open_object_export(id, format),
+            CtxAction::ExportMaterials(id) => self.open_material_export(id),
             CtxAction::Pathfinding { id, characters } => {
                 if let Some(index) = self.world.objects.index_of_uuid(&id)
                     && let Some(object) = self.world.objects.get(linkset_root(&self.world, index))

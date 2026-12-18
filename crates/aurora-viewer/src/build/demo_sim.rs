@@ -235,11 +235,15 @@ impl DemoSim {
                 .map(|o| o.key.local_id);
             let (touch_name, sit_name) = local_id.and_then(crate::demo::object_menu::texts).unwrap_or_default();
             let owner_id = owner_of(world, id);
-            // the lamp of AURORA_DEMO_OBJECT_EXPORT: mostly our own work
+            // the lamp of AURORA_DEMO_OBJECT_EXPORT: mostly our own work;
+            // the cube of AURORA_DEMO_MATERIAL_EXPORT: another resident's
             let creator_id = if created {
                 crate::demo::DEMO_AGENT
             } else {
-                local_id.and_then(crate::demo::object_export::creator).unwrap_or(DEMO_CREATOR)
+                local_id
+                    .and_then(crate::demo::object_export::creator)
+                    .or_else(|| local_id.and_then(crate::demo::material_export::creator))
+                    .unwrap_or(DEMO_CREATOR)
             };
             // Violet Wolf's outfit of AURORA_DEMO_INSPECT: named and credited
             let outfit = local_id.and_then(crate::demo::inspect::props);
