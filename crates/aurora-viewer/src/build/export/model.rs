@@ -38,6 +38,8 @@ pub struct SourceFace {
     pub uvs: Vec<[f32; 2]>,
     pub indices: Vec<u32>,
     pub te: TextureFace,
+    /// The face's PBR material's asset id, when the face has one.
+    pub material: Option<Uuid>,
 }
 
 /// A prim to write.
@@ -59,6 +61,8 @@ pub struct Material {
     pub texture: Uuid,
     /// The face's colour and alpha, as the texture entry holds them.
     pub color: [f32; 4],
+    /// The face's PBR material's asset id, when the face has one.
+    pub pbr: Option<Uuid>,
 }
 
 /// The triangles of a prim drawn with one material (a `<polylist>`).
@@ -141,7 +145,7 @@ pub fn build(prims: &[SourcePrim], settings: &Settings) -> Model {
                 .collect::<Vec<_>>();
             // whole triangles only
             let indices = indices[..indices.len() / 3 * 3].to_vec();
-            faces.push((material(&mut model.materials, &face.te, settings), indices));
+            faces.push((material(&mut model.materials, &face.te, settings, face.material), indices));
         }
         if settings.consolidate {
             // one list per material, in the order its first face came
@@ -160,11 +164,14 @@ pub fn build(prims: &[SourcePrim], settings: &Settings) -> Model {
     model
 }
 
-/// getMaterial: with "Consolidate textures", faces of the same texture and
-/// colour share one material; without, each face has its own.
-fn material(materials: &mut Vec<Material>, te: &TextureFace, settings: &Settings) -> usize {
+/// getMaterial: with "Consolidate textures", faces of the same texture,
+/// colour and PBR material share one material; without, each face has its
+/// own.
+fn material(materials: &mut Vec<Material>, te: &TextureFace, settings: &Settings, pbr: Option<Uuid>) -> usize {
     if settings.consolidate
-        && let Some(n) = materials.iter().position(|m| m.texture == te.texture && m.color == te.color)
+        && let Some(n) = materials
+            .iter()
+            .position(|m| m.texture == te.texture && m.color == te.color && m.pbr == pbr)
     {
         return n;
     }
@@ -172,6 +179,7 @@ fn material(materials: &mut Vec<Material>, te: &TextureFace, settings: &Settings
         name: format!("Material{}", materials.len()),
         texture: te.texture,
         color: te.color,
+        pbr,
     });
     materials.len() - 1
 }
@@ -215,6 +223,7 @@ mod tests {
             uvs: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
             indices: vec![0, 1, 2, 0, 2, 3],
             te,
+            material: None,
         }
     }
 

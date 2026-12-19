@@ -11348,6 +11348,7 @@ ui-context-sit-stand = Sit / stand
 ui-context-save-backup = Backup
 ui-context-save-collada = Collada
 ui-context-save-obj = OBJ
+ui-context-save-glb = GLB
 ui-context-export-materials = Export materials
 ui-context-remove-from-display-exceptions = Remove from display exceptions
 
@@ -16277,6 +16278,8 @@ object-export-collada = Collada (.dae)
 object-export-obj = Wavefront OBJ (.obj)
 object-export-collada-files = Collada file
 object-export-obj-files = Wavefront OBJ file
+object-export-glb = glTF binary (.glb)
+object-export-glb-files = glTF binary file
 object-export-object-info = Object information
 object-export-prims = Exportable prims: { $count } / { $total }
 object-export-textures = Exportable textures: { $count } / { $total }

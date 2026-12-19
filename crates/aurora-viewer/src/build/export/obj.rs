@@ -118,6 +118,7 @@ mod tests {
                 color: [1.0, 0.0, 0.0, 0.5],
                 ..Default::default()
             },
+            material: None,
         };
         let prim = SourcePrim {
             position: Vec3::new(100.0, 100.0, 20.0),

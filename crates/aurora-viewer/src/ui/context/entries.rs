@@ -1038,7 +1038,7 @@ fn derender_items(ui: &mut Builder, id: Uuid, temporary: &str, enabled: bool) {
     );
 }
 
-/// "Save as" (Export Menu) on the prim `id`: Collada and OBJ open the
+/// "Save as" (Export Menu) on the prim `id`: Collada, OBJ and GLB open the
 /// export window, which shows what the rights let through
 /// (Object.EnableExport only asks for a selection). Backup waits for its
 /// own task.
@@ -1052,6 +1052,7 @@ fn save_as_submenu(ui: &mut Builder, id: Uuid) {
             CtxAction::SaveAs(id, Format::Collada),
         );
         ui.item("box", aurora_i18n::tr!("ui-context-save-obj"), CtxAction::SaveAs(id, Format::Obj));
+        ui.item("box", aurora_i18n::tr!("ui-context-save-glb"), CtxAction::SaveAs(id, Format::Glb));
         ui.item(
             "palette",
             aurora_i18n::tr!("ui-context-export-materials"),
@@ -2072,7 +2073,7 @@ mod tests {
     }
 
     #[test]
-    fn save_as_opens_the_collada_and_obj_export_of_the_prim() {
+    fn save_as_opens_the_collada_obj_and_glb_export_of_the_prim() {
         use crate::build::export::Format;
         let f = Facts::default();
         let menu = || world_menu(&object_target(), &f, Vec3::ZERO);
@@ -2080,11 +2081,10 @@ mod tests {
         assert!(collada.enabled && matches!(collada.kind, Kind::Action(CtxAction::SaveAs(id, Format::Collada)) if id == ID));
         let obj = row(menu(), "ui-context-save-obj");
         assert!(obj.enabled && matches!(obj.kind, Kind::Action(CtxAction::SaveAs(id, Format::Obj)) if id == ID));
+        let glb = row(menu(), "ui-context-save-glb");
+        assert!(glb.enabled && matches!(glb.kind, Kind::Action(CtxAction::SaveAs(id, Format::Glb)) if id == ID));
         let materials = row(menu(), "ui-context-export-materials");
-        assert!(
-            materials.enabled
-                && matches!(materials.kind, Kind::Action(CtxAction::ExportMaterials(id)) if id == ID)
-        );
+        assert!(materials.enabled && matches!(materials.kind, Kind::Action(CtxAction::ExportMaterials(id)) if id == ID));
     }
 
     #[test]

@@ -25,28 +25,28 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 /// Materials still pending by then are left out of the file.
-const MATERIALS_WAIT: Duration = Duration::from_secs(30);
+pub(super) const MATERIALS_WAIT: Duration = Duration::from_secs(30);
 /// A texture not fetched by then stays in the file by its asset id.
-const TEXTURES_WAIT: Duration = Duration::from_secs(60);
+pub(super) const TEXTURES_WAIT: Duration = Duration::from_secs(60);
 /// Textures fetched this many at a time.
-const PARALLEL: usize = 3;
+pub(super) const PARALLEL: usize = 3;
 /// Ask for a texture's full size, so the file carries the whole image.
-const FULL_SIZE_PX: f32 = 16384.0;
+pub(super) const FULL_SIZE_PX: f32 = 16384.0;
 
 /// One material asset to export, as its first face saw it: the simulator's
 /// override and the appearance edit of that face, if any. Later faces using
 /// the same asset do not replace it.
-struct Wanted {
-    id: Uuid,
-    ov: Option<PbrOverride>,
-    appearance: Option<LocalAppearance>,
+pub(super) struct Wanted {
+    pub(super) id: Uuid,
+    pub(super) ov: Option<PbrOverride>,
+    pub(super) appearance: Option<LocalAppearance>,
 }
 
 /// One texture being fetched for the file.
-struct Fetch {
-    id: Uuid,
-    since: Instant,
-    writing: Option<Receiver<Result<Vec<u8>, String>>>,
+pub(super) struct Fetch {
+    pub(super) id: Uuid,
+    pub(super) since: Instant,
+    pub(super) writing: Option<Receiver<Result<Vec<u8>, String>>>,
 }
 
 /// Where the staged export is.

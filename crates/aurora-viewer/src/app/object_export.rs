@@ -28,16 +28,19 @@
 //! and Cinder Biscuits, LGPL 2.1); the rules are in `build/export/`.
 
 use super::App;
+use super::material_export::{FULL_SIZE_PX, Fetch, MATERIALS_WAIT, PARALLEL, TEXTURES_WAIT, Wanted};
 use crate::build::export::gather::{self, PrimInput, Waiting};
+use crate::build::export::pbr::MaterialEntry;
 use crate::build::export::rights::{self, Context};
 use crate::build::export::textures::TextureSaver;
-use crate::build::export::{Format, Settings, TextureFiles, collada, model, obj};
+use crate::build::export::{Format, Settings, TextureFiles, collada, glb, model, obj};
 use crate::build::ui::export::{Action, Progress, Summary};
+use crate::scene::meshes::MaterialStatus;
 use crate::scene::textures::{PreviewSource, TextureStreamer};
 use crate::world::inventory::actions::ExportGrid;
 use crate::world::objects::ObjKey;
 use crossbeam_channel::Receiver;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -91,10 +94,33 @@ enum Stage {
         since: Instant,
         inputs: HashMap<ObjKey, PrimInput>,
     },
+    /// GLB only: waiting for the PBR material assets to resolve, a few each
+    /// frame, like the material export's.
+    GlbMaterials {
+        path: PathBuf,
+        since: Instant,
+        wanted: Vec<Wanted>,
+        entries: Vec<MaterialEntry>,
+        done: HashSet<Uuid>,
+        missing: usize,
+        inputs: HashMap<ObjKey, PrimInput>,
+    },
+    /// GLB only: fetching and encoding the textures the materials refer to,
+    /// then writing the file.
+    GlbTextures {
+        path: PathBuf,
+        entries: Vec<MaterialEntry>,
+        images: HashMap<Uuid, Vec<u8>>,
+        queue: VecDeque<Uuid>,
+        active: Vec<Fetch>,
+        missing: usize,
+        inputs: HashMap<ObjKey, PrimInput>,
+    },
     Writing {
         path: PathBuf,
         reply: Receiver<Result<(), String>>,
         textures: Option<TextureSaver>,
+        missing: usize,
     },
     Textures {
         path: PathBuf,
@@ -454,6 +480,7 @@ impl App {
                 aurora_i18n::tr!("object-export-collada"),
             ),
             Format::Obj => (aurora_i18n::tr!("object-export-obj-files"), aurora_i18n::tr!("object-export-obj")),
+            Format::Glb => (aurora_i18n::tr!("object-export-glb-files"), aurora_i18n::tr!("object-export-glb")),
         };
         let (filter, title) = (filter.to_owned(), title.to_owned());
         let (tx, rx) = crossbeam_channel::bounded(1);
@@ -514,16 +541,165 @@ impl App {
                             self.object_export_job.allowed.len()
                         );
                     }
-                    self.object_export_write(ctx, path, inputs)
+                    if self.settings.build.export.format == Format::Glb {
+                        self.object_export_glb_want(path, inputs, now)
+                    } else {
+                        self.object_export_write(ctx, path, inputs)
+                    }
                 } else {
                     Stage::Gathering { path, since, inputs }
                 }
             }
-            Stage::Writing { path, reply, textures } => match reply.try_recv() {
+            Stage::GlbMaterials {
+                path,
+                since,
+                mut wanted,
+                mut entries,
+                mut done,
+                mut missing,
+                inputs,
+            } => {
+                for slot in wanted.iter_mut() {
+                    if done.contains(&slot.id) {
+                        continue;
+                    }
+                    match self.scene.materials.resolve(&slot.id) {
+                        MaterialStatus::Loaded(base) => {
+                            let mut material = (*base).clone();
+                            if let Some(ov) = slot.ov.as_ref() {
+                                material.apply_override(ov);
+                            }
+                            if let Some(appearance) = slot.appearance.take() {
+                                appearance.apply_pbr(&mut material);
+                            }
+                            entries.push(MaterialEntry { id: slot.id, material });
+                            done.insert(slot.id);
+                        }
+                        MaterialStatus::Missing => {
+                            log::warn!("object export: {} is not in the material store", slot.id);
+                            missing += 1;
+                            done.insert(slot.id);
+                        }
+                        MaterialStatus::Pending => {}
+                    }
+                }
+                let complete = done.len() == wanted.len();
+                if complete || now.duration_since(since) > MATERIALS_WAIT {
+                    if !complete {
+                        log::warn!("object export: {} materials never loaded, left out", wanted.len() - done.len());
+                    }
+                    self.object_export_glb_texture(path, entries, missing, inputs)
+                } else {
+                    Stage::GlbMaterials {
+                        path,
+                        since,
+                        wanted,
+                        entries,
+                        done,
+                        missing,
+                        inputs,
+                    }
+                }
+            }
+            Stage::GlbTextures {
+                path,
+                entries,
+                mut images,
+                mut queue,
+                mut active,
+                missing,
+                inputs,
+            } => {
+                while active.len() < PARALLEL
+                    && let Some(id) = queue.pop_front()
+                {
+                    active.push(Fetch {
+                        id,
+                        since: now,
+                        writing: None,
+                    });
+                }
+                let mut finished = Vec::new();
+                for (n, fetch) in active.iter_mut().enumerate() {
+                    if let Some(rx) = &fetch.writing {
+                        match rx.try_recv() {
+                            Ok(result) => finished.push((n, result)),
+                            Err(crossbeam_channel::TryRecvError::Disconnected) => {
+                                finished.push((n, Err("stopped".into())));
+                            }
+                            Err(crossbeam_channel::TryRecvError::Empty) => {}
+                        }
+                        continue;
+                    }
+                    if now.duration_since(fetch.since) > TEXTURES_WAIT {
+                        log::warn!("object export: texture timed out");
+                        finished.push((n, Err("timed out".into())));
+                        continue;
+                    }
+                    self.scene.textures.note_usage_fixed(&fetch.id, FULL_SIZE_PX);
+                    let source = self.scene.textures.preview_source(&fetch.id);
+                    // the original's pixels (discard 0), never a smaller level
+                    let complete = source.local.is_some() || source.procedural || source.decoded == Some(0);
+                    if !complete {
+                        continue;
+                    }
+                    let (tx, rx) = crossbeam_channel::bounded(1);
+                    fetch.writing = Some(rx);
+                    let (id, wake) = (fetch.id, ctx.clone());
+                    self.scene.jobs.execute(move || {
+                        let result = source
+                            .inspector_image(id)
+                            .ok_or_else(|| "not decoded".to_string())
+                            .and_then(|image| {
+                                let mut out = std::io::Cursor::new(Vec::new());
+                                image::write_buffer_with_format(
+                                    &mut out,
+                                    &image.rgba,
+                                    image.size[0],
+                                    image.size[1],
+                                    image::ColorType::Rgba8,
+                                    image::ImageFormat::Png,
+                                )
+                                .map_err(|e| e.to_string())?;
+                                Ok(out.into_inner())
+                            });
+                        let _ = tx.send(result);
+                        wake.request_repaint();
+                    });
+                }
+                for (n, result) in finished.into_iter().rev() {
+                    let fetch = active.swap_remove(n);
+                    match result {
+                        Ok(bytes) => {
+                            images.insert(fetch.id, bytes);
+                        }
+                        Err(reason) => log::warn!("object export: texture {} stays by its asset id: {reason}", fetch.id),
+                    }
+                }
+                if active.is_empty() && queue.is_empty() {
+                    self.object_export_glb_write(ctx, path, entries, images, missing, inputs)
+                } else {
+                    Stage::GlbTextures {
+                        path,
+                        entries,
+                        images,
+                        queue,
+                        active,
+                        missing,
+                        inputs,
+                    }
+                }
+            }
+            Stage::Writing {
+                path,
+                reply,
+                textures,
+                missing,
+            } => match reply.try_recv() {
                 Ok(Ok(())) => match textures {
                     Some(saver) => Stage::Textures { path, saver },
                     None => {
-                        self.object_export_done(&path, Ok(0));
+                        self.object_export_done(&path, Ok(missing));
                         Stage::Idle
                     }
                 },
@@ -535,7 +711,12 @@ impl App {
                     self.object_export_done(&path, Err("stopped".into()));
                     Stage::Idle
                 }
-                Err(crossbeam_channel::TryRecvError::Empty) => Stage::Writing { path, reply, textures },
+                Err(crossbeam_channel::TryRecvError::Empty) => Stage::Writing {
+                    path,
+                    reply,
+                    textures,
+                    missing,
+                },
             },
             Stage::Textures { path, mut saver } => {
                 saver.poll(ctx, &mut self.scene, now);
@@ -593,6 +774,12 @@ impl App {
                     crate::atomic_file::write(&mtl, obj::write_mtl(&model, &files, &settings, &tool).as_bytes())
                         .and_then(|()| crate::atomic_file::write(&target, obj::write_obj(&model, &mtl_name, &tool).as_bytes()))
                 }
+                // the GLB flow normally reaches the file through its own
+                // stages; this keeps the match exhaustive either way
+                Format::Glb => match glb::write(&model, &[], &HashMap::new(), &tool) {
+                    Ok(bytes) => crate::atomic_file::write(&target, &bytes),
+                    Err(e) => Err(std::io::Error::other(e)),
+                },
             };
             log::info!(
                 "object export: {} prims, {} triangles, {} materials",
@@ -607,7 +794,135 @@ impl App {
             self.object_export_done(&path, Err(e.to_string()));
             return Stage::Idle;
         }
-        Stage::Writing { path, reply: rx, textures }
+        Stage::Writing {
+            path,
+            reply: rx,
+            textures,
+            missing: 0,
+        }
+    }
+
+    /// GLB: the PBR materials the gathered faces use, once each, first face
+    /// wins, with the same overrides and appearances the material export
+    /// reads. Then the resolve stage carries on.
+    fn object_export_glb_want(&mut self, path: PathBuf, inputs: HashMap<ObjKey, PrimInput>, now: Instant) -> Stage {
+        let mut wanted: Vec<Wanted> = Vec::new();
+        let mut seen: HashSet<Uuid> = HashSet::new();
+        for (key, input) in &inputs {
+            let Some(i) = self.world.objects.index_of(key) else { continue };
+            let Some(o) = self.world.objects.get(i) else { continue };
+            for (face, mat) in input.materials.iter().enumerate() {
+                let Some(mid) = *mat else { continue };
+                if !seen.insert(mid) {
+                    continue;
+                }
+                let ov = self
+                    .world
+                    .gltf_overrides
+                    .get(key)
+                    .and_then(|s| s.iter().rev().find(|(f, _)| *f as usize == face))
+                    .map(|(_, ov)| ov.clone())
+                    .filter(|_| o.takes_simulator_override(face));
+                wanted.push(Wanted {
+                    id: mid,
+                    ov,
+                    appearance: o.local_appearance(face),
+                });
+            }
+        }
+        log::info!("object export: {} PBR materials wanted", wanted.len());
+        Stage::GlbMaterials {
+            path,
+            since: now,
+            wanted,
+            entries: Vec::new(),
+            done: HashSet::new(),
+            missing: 0,
+            inputs,
+        }
+    }
+
+    /// GLB: the texture demand, after the materials resolved: every texture
+    /// the materials refer to, once each, like the material export's.
+    fn object_export_glb_texture(
+        &mut self,
+        path: PathBuf,
+        entries: Vec<MaterialEntry>,
+        missing: usize,
+        inputs: HashMap<ObjKey, PrimInput>,
+    ) -> Stage {
+        let mut queue: VecDeque<Uuid> = VecDeque::new();
+        let mut seen: HashSet<Uuid> = HashSet::new();
+        for entry in &entries {
+            for slot in [
+                entry.material.base_color_texture,
+                entry.material.normal_texture,
+                entry.material.metallic_roughness_texture,
+                entry.material.emissive_texture,
+            ] {
+                if let Some(id) = slot
+                    && seen.insert(id)
+                {
+                    queue.push_back(id);
+                }
+            }
+        }
+        Stage::GlbTextures {
+            path,
+            entries,
+            images: HashMap::new(),
+            queue,
+            active: Vec::new(),
+            missing,
+            inputs,
+        }
+    }
+
+    /// GLB: the shapes made, the model, the glTF document with the entries
+    /// and the images, on a worker, like the other formats'.
+    fn object_export_glb_write(
+        &mut self,
+        ctx: &egui::Context,
+        path: PathBuf,
+        entries: Vec<MaterialEntry>,
+        images: HashMap<Uuid, Vec<u8>>,
+        missing: usize,
+        mut inputs: HashMap<ObjKey, PrimInput>,
+    ) -> Stage {
+        let settings: Settings = self.settings.build.export.clone();
+        // the file's prims in the selection's order, the first root first
+        let ordered: Vec<PrimInput> = self.object_export_job.allowed.iter().filter_map(|k| inputs.remove(k)).collect();
+        let tool = format!("Aurora Viewer {}", aurora_version::version());
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        let wake = ctx.clone();
+        let target = path.clone();
+        let spawned = std::thread::Builder::new().name("object-export-glb".into()).spawn(move || {
+            use rayon::prelude::*;
+            let prims: Vec<model::SourcePrim> = ordered.into_par_iter().map(gather::generate).collect();
+            let model = model::build(&prims, &settings);
+            let result = glb::write(&model, &entries, &images, &tool)
+                .map_err(|e| e.to_string())
+                .and_then(|bytes| crate::atomic_file::write(&target, &bytes).map_err(|e| e.to_string()));
+            log::info!(
+                "object export: {} prims, {} triangles, {} materials",
+                model.prims.len(),
+                model.triangles(),
+                model.materials.len()
+            );
+            let _ = tx.send(result);
+            wake.request_repaint();
+        });
+        if let Err(e) = spawned {
+            self.object_export_done(&path, Err(e.to_string()));
+            return Stage::Idle;
+        }
+        self.object_export.progress = Some(Progress::Writing);
+        Stage::Writing {
+            path,
+            reply: rx,
+            textures: None,
+            missing,
+        }
     }
 
     /// onTexturesSaved: ExportColladaSuccess or ExportColladaFailure, and
@@ -675,7 +990,11 @@ impl App {
                 log::info!("demo object export: lamp at {at:?}");
             }
             700 => {
-                let format = if mode == "obj" { Format::Obj } else { Format::Collada };
+                let format = match mode {
+                    "obj" => Format::Obj,
+                    "glb" => Format::Glb,
+                    _ => Format::Collada,
+                };
                 self.open_object_export(root, format);
             }
             900 => {

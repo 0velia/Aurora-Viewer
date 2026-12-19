@@ -11210,6 +11210,7 @@ ui-context-sit-stand = 座る／立つ
 ui-context-save-backup = バックアップ
 ui-context-save-collada = Collada
 ui-context-save-obj = OBJ
+ui-context-save-glb = GLB
 ui-context-export-materials = マテリアルをエクスポート
 ui-context-remove-from-display-exceptions = 表示の例外から削除する
 
@@ -16060,6 +16061,8 @@ object-export-collada = Collada（.dae）
 object-export-obj = Wavefront OBJ（.obj）
 object-export-collada-files = Colladaファイル
 object-export-obj-files = Wavefront OBJファイル
+object-export-glb = glTF バイナリ（.glb）
+object-export-glb-files = glTF バイナリファイル
 object-export-object-info = オブジェクト情報
 object-export-prims = エクスポート可能なプリム数：全{ $total }個中{ $count }個
 object-export-textures = エクスポート可能なテクスチャ数：全{ $total }枚中{ $count }枚

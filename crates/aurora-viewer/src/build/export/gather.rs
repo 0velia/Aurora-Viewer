@@ -131,6 +131,9 @@ pub struct PrimInput {
     pub rotation: Quat,
     pub scale: Vec3,
     pub faces: Vec<TextureFace>,
+    /// Each face's PBR material as `Object::visual_material` holds it, by
+    /// face index; None for a face with no PBR material.
+    pub materials: Vec<Option<Uuid>>,
     pub geometry: Geometry,
 }
 
@@ -169,6 +172,7 @@ pub fn input(world: &World, scene: &mut Scene, key: ObjKey, now: Instant) -> Res
         rotation,
         scale: o.scale,
         faces: (0..count).map(|i| te.as_ref().map(|te| *te.face(i)).unwrap_or_default()).collect(),
+        materials: (0..count).map(|i| o.visual_material(i)).collect(),
         geometry,
     })
 }
@@ -178,11 +182,13 @@ pub fn input(world: &World, scene: &mut Scene, key: ObjKey, now: Instant) -> Res
 pub fn generate(input: PrimInput) -> SourcePrim {
     let detail = aurora_prim::volume::DETAIL_SCALES[3];
     let te = |i: usize| input.faces.get(i).copied().unwrap_or_default();
+    let mat = |i: usize| input.materials.get(i).copied().flatten();
     let faces = match &input.geometry {
-        Geometry::Volume(params) => volume_faces(aurora_prim::generate_volume(params, detail), &te),
+        Geometry::Volume(params) => volume_faces(aurora_prim::generate_volume(params, detail), &te, &mat),
         Geometry::Sculpt(params, map) => volume_faces(
             aurora_prim::generate_sculpt(params, detail, map.width, map.height, map.components, &map.pixels),
             &te,
+            &mat,
         ),
         Geometry::Mesh(view) => match view.lod_section(3).map(aurora_assets::mesh::decode_mesh_lod) {
             Some(Ok(faces)) => faces
@@ -194,6 +200,7 @@ pub fn generate(input: PrimInput) -> SourcePrim {
                     uvs: f.uvs,
                     indices: f.indices.into_iter().map(u32::from).collect(),
                     te: te(i),
+                    material: mat(i),
                 })
                 .collect(),
             Some(Err(e)) => {
@@ -211,7 +218,7 @@ pub fn generate(input: PrimInput) -> SourcePrim {
     }
 }
 
-fn volume_faces(mesh: aurora_prim::VolumeMesh, te: &dyn Fn(usize) -> TextureFace) -> Vec<SourceFace> {
+fn volume_faces(mesh: aurora_prim::VolumeMesh, te: &dyn Fn(usize) -> TextureFace, mat: &dyn Fn(usize) -> Option<Uuid>) -> Vec<SourceFace> {
     mesh.faces
         .into_iter()
         .enumerate()
@@ -221,6 +228,7 @@ fn volume_faces(mesh: aurora_prim::VolumeMesh, te: &dyn Fn(usize) -> TextureFace
             uvs: f.uvs,
             indices: f.indices.into_iter().map(u32::from).collect(),
             te: te(i),
+            material: mat(i),
         })
         .collect()
 }

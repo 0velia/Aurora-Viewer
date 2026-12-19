@@ -138,6 +138,8 @@ impl ExportWindow {
                         );
                         ui.add_space(12.0);
                         widgets::radio_value(ui, p, &mut settings.format, Format::Obj, aurora_i18n::tr!("object-export-obj"));
+                        ui.add_space(12.0);
+                        widgets::radio_value(ui, p, &mut settings.format, Format::Glb, aurora_i18n::tr!("object-export-glb"));
                     });
                     ui.add_space(8.0);
                     section(ui, p, aurora_i18n::tr!("object-export-object-info"));

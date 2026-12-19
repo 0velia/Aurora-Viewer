@@ -19,18 +19,18 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Object › Save as › Collada / OBJ: the selected objects written to a 3D
-//! file for an outside tool, with their textures beside it. Port of the
+//! Object › Save as › Collada / OBJ / GLB: the selected objects written
+//! to a 3D file for an outside tool, with their textures beside it. Port of
 //! Legacy Viewer's Collada export (ColladaExportFloater and DAESaver,
 //! indra/newview/daeexport.cpp, Latif Khalifa and Cinder Biscuits; its
 //! rights, FSExportPermsCheck, indra/newview/fsexportperms.cpp, Cinder
-//! Biscuits; LGPL 2.1). OBJ is Aurora's own, from the same model.
+//! Biscuits; LGPL 2.1). OBJ and GLB are Aurora's own, from the same model.
 //!
 //! - `rights.rs`: which prims and textures may be written.
 //! - `gather.rs`: the selection's prims, their facts and geometry, read from
 //!   the world and the scene.
 //! - `model.rs`: the faces gathered per prim, with materials and options.
-//! - `collada.rs`, `obj.rs`: the file formats.
+//! - `collada.rs`, `obj.rs`, `glb.rs`: the file formats.
 //! - `textures.rs`: the texture files beside the model.
 //! - `pbr.rs`: the object's PBR materials as one glTF document, with no
 //!   creator/owner rule (see its header).
@@ -40,6 +40,7 @@
 
 pub mod collada;
 pub mod gather;
+pub mod glb;
 pub mod model;
 pub mod obj;
 pub mod pbr;
@@ -56,6 +57,8 @@ pub enum Format {
     #[default]
     Collada,
     Obj,
+    /// One .glb with the geometry and the PBR materials (Aurora's own).
+    Glb,
 }
 
 impl Format {
@@ -63,6 +66,7 @@ impl Format {
         match self {
             Format::Collada => "dae",
             Format::Obj => "obj",
+            Format::Glb => "glb",
         }
     }
 }

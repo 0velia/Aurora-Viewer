@@ -68,6 +68,82 @@ fn texture_info(
     Some(info)
 }
 
+/// One entry's material value, with its textures' image entries pushed into
+/// `list` (reused through `by_id`) and `used_transform` set when a transform
+/// is not the identity. Errors on a non-finite parameter, as
+/// `PbrMaterial::encode_asset` does.
+pub fn material_value(
+    entry: &MaterialEntry,
+    images: &HashMap<Uuid, Vec<u8>>,
+    list: &mut Vec<Value>,
+    by_id: &mut HashMap<Uuid, usize>,
+    used_transform: &mut bool,
+) -> Result<Value, String> {
+    let m = &entry.material;
+    let finite = m
+        .base_color_factor
+        .iter()
+        .chain(m.emissive_factor.iter())
+        .chain([m.metallic_factor, m.roughness_factor, m.alpha_cutoff].iter())
+        .all(|v| v.is_finite())
+        && m.transforms.iter().all(|t| {
+            t.offset
+                .iter()
+                .chain(t.scale.iter())
+                .chain([t.rotation].iter())
+                .all(|v| v.is_finite())
+        });
+    if !finite {
+        return Err("nonfinite material parameter".into());
+    }
+    *used_transform |= m.transforms.iter().any(|t| *t != TextureTransform::default());
+    let base = texture_info(
+        m.base_color_texture,
+        m.transforms[aurora_assets::material::TEXTURE_BASE_COLOR],
+        images,
+        list,
+        by_id,
+    );
+    let normal = texture_info(
+        m.normal_texture,
+        m.transforms[aurora_assets::material::TEXTURE_NORMAL],
+        images,
+        list,
+        by_id,
+    );
+    let mr = texture_info(
+        m.metallic_roughness_texture,
+        m.transforms[aurora_assets::material::TEXTURE_METALLIC_ROUGHNESS],
+        images,
+        list,
+        by_id,
+    );
+    let emissive = texture_info(
+        m.emissive_texture,
+        m.transforms[aurora_assets::material::TEXTURE_EMISSIVE],
+        images,
+        list,
+        by_id,
+    );
+    let mut pbr =
+        json!({"baseColorFactor": m.base_color_factor, "metallicFactor": m.metallic_factor, "roughnessFactor": m.roughness_factor});
+    if let Some(value) = base {
+        pbr["baseColorTexture"] = value;
+    }
+    if let Some(value) = &mr {
+        pbr["metallicRoughnessTexture"] = value.clone();
+    }
+    let mut mat = json!({"name": entry.id.to_string(), "pbrMetallicRoughness": pbr, "emissiveFactor": m.emissive_factor,
+        "alphaMode": match m.alpha_mode { AlphaMode::Opaque => "OPAQUE", AlphaMode::Blend => "BLEND", AlphaMode::Mask => "MASK" },
+        "alphaCutoff": m.alpha_cutoff, "doubleSided": m.double_sided});
+    for (key, value) in [("normalTexture", normal), ("occlusionTexture", mr), ("emissiveTexture", emissive)] {
+        if let Some(value) = value {
+            mat[key] = value;
+        }
+    }
+    Ok(mat)
+}
+
 /// `write_gltf`: the document's text. Errors on a non-finite parameter, as
 /// `PbrMaterial::encode_asset` does. `generator` names the tool in the
 /// document's `asset.generator`.
@@ -77,69 +153,7 @@ pub fn write_gltf(entries: &[MaterialEntry], images: &HashMap<Uuid, Vec<u8>>, ge
     let mut used_transform = false;
     let mut materials: Vec<Value> = Vec::new();
     for entry in entries {
-        let m = &entry.material;
-        let finite = m
-            .base_color_factor
-            .iter()
-            .chain(m.emissive_factor.iter())
-            .chain([m.metallic_factor, m.roughness_factor, m.alpha_cutoff].iter())
-            .all(|v| v.is_finite())
-            && m.transforms.iter().all(|t| {
-                t.offset
-                    .iter()
-                    .chain(t.scale.iter())
-                    .chain([t.rotation].iter())
-                    .all(|v| v.is_finite())
-            });
-        if !finite {
-            return Err("nonfinite material parameter".into());
-        }
-        used_transform |= m.transforms.iter().any(|t| *t != TextureTransform::default());
-        let base = texture_info(
-            m.base_color_texture,
-            m.transforms[aurora_assets::material::TEXTURE_BASE_COLOR],
-            images,
-            &mut image_list,
-            &mut by_id,
-        );
-        let normal = texture_info(
-            m.normal_texture,
-            m.transforms[aurora_assets::material::TEXTURE_NORMAL],
-            images,
-            &mut image_list,
-            &mut by_id,
-        );
-        let mr = texture_info(
-            m.metallic_roughness_texture,
-            m.transforms[aurora_assets::material::TEXTURE_METALLIC_ROUGHNESS],
-            images,
-            &mut image_list,
-            &mut by_id,
-        );
-        let emissive = texture_info(
-            m.emissive_texture,
-            m.transforms[aurora_assets::material::TEXTURE_EMISSIVE],
-            images,
-            &mut image_list,
-            &mut by_id,
-        );
-        let mut pbr =
-            json!({"baseColorFactor": m.base_color_factor, "metallicFactor": m.metallic_factor, "roughnessFactor": m.roughness_factor});
-        if let Some(value) = base {
-            pbr["baseColorTexture"] = value;
-        }
-        if let Some(value) = &mr {
-            pbr["metallicRoughnessTexture"] = value.clone();
-        }
-        let mut mat = json!({"name": entry.id.to_string(), "pbrMetallicRoughness": pbr, "emissiveFactor": m.emissive_factor,
-            "alphaMode": match m.alpha_mode { AlphaMode::Opaque => "OPAQUE", AlphaMode::Blend => "BLEND", AlphaMode::Mask => "MASK" },
-            "alphaCutoff": m.alpha_cutoff, "doubleSided": m.double_sided});
-        for (key, value) in [("normalTexture", normal), ("occlusionTexture", mr), ("emissiveTexture", emissive)] {
-            if let Some(value) = value {
-                mat[key] = value;
-            }
-        }
-        materials.push(mat);
+        materials.push(material_value(entry, images, &mut image_list, &mut by_id, &mut used_transform)?);
     }
     // One texture per image, pointing at its source, as encode_asset pushes.
     let textures: Vec<Value> = (0..image_list.len()).map(|index| json!({"source": index})).collect();
