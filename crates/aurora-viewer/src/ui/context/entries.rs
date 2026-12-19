@@ -2080,6 +2080,11 @@ mod tests {
         assert!(collada.enabled && matches!(collada.kind, Kind::Action(CtxAction::SaveAs(id, Format::Collada)) if id == ID));
         let obj = row(menu(), "ui-context-save-obj");
         assert!(obj.enabled && matches!(obj.kind, Kind::Action(CtxAction::SaveAs(id, Format::Obj)) if id == ID));
+        let materials = row(menu(), "ui-context-export-materials");
+        assert!(
+            materials.enabled
+                && matches!(materials.kind, Kind::Action(CtxAction::ExportMaterials(id)) if id == ID)
+        );
     }
 
     #[test]
